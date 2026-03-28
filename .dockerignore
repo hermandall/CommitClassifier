@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv
+venv/
+venv_new/
+storage/
+sql_app.db
+.git/
+.github/
+README.md
+LLM_Project_A5_report.pdf
+notebooks/
+images/
+src/
+thesis-management-team17/

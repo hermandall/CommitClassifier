@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+pydantic-settings
+GitPython
+transformers
+torch
+accelerate
+matplotlib
+tqdm

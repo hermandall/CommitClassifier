@@ -1,0 +1,17 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/storage
+    environment:
+      - MODEL_ID=meta-llama/Llama-3.2-1B-Instruct
+      - PRELOAD_MODEL=true
+      # Se hai una GPU, puoi abilitare il supporto qui:
+      # - CUDA_VISIBLE_DEVICES=0
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 4G # Limite prudenziale per un modello da 1B o 3B
