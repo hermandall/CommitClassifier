@@ -40,6 +40,5 @@ sql_app.db
 # Logs
 *.log
 
-# Models (HuggingFace cache)
-models/
+# HuggingFace cache
 huggingface/

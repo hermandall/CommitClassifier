@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "CommitClassifier"
     API_V1_STR: str = "/api/v1"
     
-    MODEL_ID: str = "meta-llama/Llama-3.2-1B-Instruct"
+    MODEL_ID: str = "Qwen/Qwen2.5-1.5B-Instruct"
     DEVICE_MAP: str = "auto"
     TORCH_DTYPE: str = "float16" 
     MAX_INPUT_TOKENS: int = 1800

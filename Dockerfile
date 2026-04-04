@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 # 7. Create storage directory and set permissions
-RUN mkdir -p /storage && chown -y appuser:appuser /storage
+RUN mkdir -p /storage && chown -R appuser:appuser /storage
 
 # 8. Copy application code
 COPY --chown=appuser:appuser app/ ./app/
