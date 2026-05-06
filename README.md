@@ -1,88 +1,112 @@
-# 🚀 CommitClassifier: Automated Software Maintenance Analysis
+# CommitClassifier
 
-**CommitClassifier** is a high-performance, asynchronous API designed to categorize Git commits into maintenance types (Corrective, Adaptive, Perfective, Preventive) using **local inference models**.
+CommitClassifier is a FastAPI backend that analyzes Git repositories and classifies commits by software maintenance intent: corrective, adaptive, perfective, or preventive.
 
-This project transforms raw Git data into actionable insights, providing a modern, scalable, and dockerized backend for automated code review analysis.
+The project started from an experimental master's thesis on Git commit categorization with instruction-tuned LLMs. This repository packages the core idea as a backend service: clone a repository, extract commit metadata and diffs, apply fast heuristics, use a local language model when the rule-based classifier is uncertain, persist results, and expose API/reporting endpoints.
 
----
+## Why This Project
 
-## 🏗️ Technical Architecture
+Understanding how a codebase evolves is useful for code review, maintenance planning, and project workflow analysis. Raw Git history is noisy, so CommitClassifier turns commits into structured data that can be queried, visualized, and compared across repositories.
 
-This system follows a clean, service-oriented architecture designed for heavy asynchronous workloads.
+The implementation focuses on backend engineering concerns rather than only notebook-based experimentation:
+
+- API-first workflow with FastAPI and OpenAPI docs.
+- Asynchronous background processing for repository analysis.
+- SQL persistence using SQLModel and SQLite.
+- Local model inference through Hugging Face Transformers and PyTorch.
+- Dockerized runtime with persistent storage for cloned repositories, database files, and model cache.
+
+## Architecture
 
 ```mermaid
 graph TD
-    User[Developer / Analyst] -->|POST /analyze| API[FastAPI Server]
-    API -->|Accepted 202| User
-    API -->|Background Task| Worker[Async Processor]
-    Worker -->|git clone/fetch| Git[Git Repository]
-    Worker -->|Rule-based| Heuristics[Heuristic Engine]
-    Worker -->|Inference| Model[Qwen 2.5 - Local Model]
-    Worker -->|Store Result| SQL[SQLite / SQLModel]
-    API -->|GET /commits| SQL
-    API -->|GET /report| SQL
+    User[User] -->|POST /analyze| API[FastAPI Server]
+    API -->|202 Accepted| User
+    API -->|Background task| Worker[Analysis Worker]
+    Worker -->|clone/fetch| Git[Git Repository]
+    Worker -->|extract metadata + diffs| Extractor[Git Service]
+    Worker -->|fast path| Heuristics[Heuristic Classifier]
+    Worker -->|uncertain cases| Model[Local LLM Classifier]
+    Worker -->|persist| DB[(SQLite / SQLModel)]
+    API -->|GET /commits| DB
+    API -->|GET /report/*| Reports[Matplotlib Reports]
 ```
 
-### Key Components:
-- **FastAPI Core**: Handles requests and orchestration via `BackgroundTasks`.
-- **Hybrid Classifier**: Combines fast regex heuristics with semantic analysis from a local Qwen 2.5 model.
-- **SQL Persistence**: Structured relational database using SQLModel and SQLite.
-- **Local Inference**: Uses `HuggingFace Transformers` for local execution, ensuring data privacy and offline capability.
+## Tech Stack
 
----
+- Python 3.12
+- FastAPI
+- SQLModel / SQLAlchemy
+- GitPython
+- Hugging Face Transformers
+- PyTorch
+- Docker and Docker Compose
 
-## 🛠️ Tech Stack
+## Quick Start
 
-- **Backend**: Python 3.12, FastAPI, Pydantic (Settings & Schemas)
-- **Database**: SQLModel (SQLAlchemy + Pydantic)
-- **Git**: GitPython for history extraction and diff analysis
-- **Inference**: Qwen/Qwen2.5-1.5B-Instruct, HuggingFace Transformers, PyTorch
-- **Infrastructure**: Docker, Docker Compose, Multi-layer caching
+### Prerequisites
 
----
+- Docker
+- Docker Compose
 
-## ⚡ Plug & Play: How to Run
+### Run
 
-Running the entire analysis engine is as simple as:
-
-### 1. Prerequisites
-- Docker and Docker Compose installed.
-
-### 2. Launch the application
 ```bash
-# Clone this repository
-git clone https://github.com/your-username/CommitClassifier.git
+git clone https://github.com/hermandall/CommitClassifier.git
 cd CommitClassifier
-
-# Spin up the containers (it will download the Qwen model on the first run)
 docker-compose up --build
 ```
 
-### 3. Test the API & Visualizations
-- **Interactive Documentation (Swagger UI)**: Open [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Start an analysis**: Use the `POST /analyze` endpoint with any public Git URL (e.g., `https://github.com/ArtifexSoftware/mujs.git`).
-- **Retrieve results**: Call the `GET /commits` endpoint to see the categorization data.
-- **View Insights**: Access the following endpoints in your browser:
-    - `http://localhost:8000/report/distribution` - Maintenance type distribution (Pie Chart)
-    - `http://localhost:8000/report/timeline` - Activity trends over time (Timeline Chart)
+The first startup can take time because the local inference model is downloaded.
 
----
+### Use The API
 
-## 📊 Methodology & Performance
+Open the interactive API documentation:
 
-The core logic was validated through statistical analysis, demonstrating the following insights:
-- **Model Efficiency**: Smaller optimized models provide a high accuracy-to-cost ratio for semantic tasks.
-- **Hybridization**: Combining hard-coded heuristics with generative models ensures reliability and performance.
-- **Prompt Engineering**: Structured instructions are essential for consistent classification outputs.
+```text
+http://localhost:8000/docs
+```
 
----
+Start an analysis:
 
-## 🛡️ Core Features
-- **Security**: Containers run as non-root users (`appuser`).
-- **Persistence**: Volumes map to host storage to persist database and model weights.
-- **Efficiency**: Optimized Docker caching for fast deployment.
-- **Scalability**: Decoupled background processing ensures the API remains responsive during heavy tasks.
+```bash
+curl -X POST "http://localhost:8000/analyze?repo_url=https://github.com/ccxvii/mujs.git"
+```
 
----
+Read classified commits:
 
-*Developed by HDall*
+```bash
+curl "http://localhost:8000/commits"
+```
+
+Generate reports:
+
+```text
+http://localhost:8000/report/distribution
+http://localhost:8000/report/timeline
+```
+
+## Classification Approach
+
+CommitClassifier uses a hybrid pipeline:
+
+- Heuristics classify obvious cases from commit messages and changed file paths, such as bug fixes, tests, documentation, dependencies, and CI changes.
+- A local instruction model handles ambiguous commits using a compact prompt built from the commit message, changed files, and diff sketch.
+- Results are normalized into a fixed maintenance taxonomy so they can be aggregated statistically.
+
+This design comes from the thesis experiments, where different model sizes, prompt styles, and heuristic settings were compared for commit categorization quality.
+
+## Current Limitations
+
+This is an interview-ready backend prototype, not a production SaaS. The main planned improvements are:
+
+- Add persistent analysis jobs with status, errors, and per-repository result isolation.
+- Add pagination and filtering for commit queries.
+- Add stricter repository URL validation and safer clone execution.
+- Add automated tests for API endpoints, Git extraction, heuristic classification, and LLM response parsing.
+- Replace SQLite with PostgreSQL for multi-user or deployed use cases.
+- Move background work from FastAPI `BackgroundTasks` to a dedicated worker queue for larger repositories.
+
+## Author
+
+Developed by [hermandall](https://github.com/hermandall).

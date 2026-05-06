@@ -6,16 +6,19 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "CommitClassifier"
     API_V1_STR: str = "/api/v1"
     
+    # Model settings
     MODEL_ID: str = "Qwen/Qwen2.5-1.5B-Instruct"
     DEVICE_MAP: str = "auto"
     TORCH_DTYPE: str = "float16" 
     MAX_INPUT_TOKENS: int = 1800
     CAT_MAX_NEW_TOKENS: int = 64
     
+    # Defaults
     BATCH_SIZE: int = 1
     USE_HEURISTICS: bool = True
     RECLASSIFY_ALL: bool = False
     
+    # Storage
     BASE_STORAGE_PATH: str = "./storage"
     REPOS_PATH: str = f"{BASE_STORAGE_PATH}/repos"
     PLOT_OUTPUT_DIR: str = f"{BASE_STORAGE_PATH}/plots"

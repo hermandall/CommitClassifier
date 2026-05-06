@@ -33,7 +33,7 @@ class LLMService:
         return cls._instance
 
     def predict(self, prompt: str) -> str:
-        """Generate prediction based on prompt."""
+        """Run prediction on input prompt."""
         chat = [
             {"role": "system", "content": "You are a software maintenance classifier. Answer with 'Primary: <Type>' and 'Secondary: <Tags>'."},
             {"role": "user", "content": prompt}
