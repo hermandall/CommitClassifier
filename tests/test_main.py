@@ -43,14 +43,45 @@ def test_process_repository_does_not_load_llm_for_heuristic_commit(tmp_path, mon
         raise AssertionError("LLM should not be loaded for heuristic commits")
 
     monkeypatch.setattr(main_module.LLMService, "get_instance", fail_if_loaded)
+    monkeypatch.setattr(main_module.settings, "COMMIT_LIMIT", 1)
 
     main_module.process_repository("https://github.com/test/repo.git", str(repo))
 
     assert calls["count"] == 0
     with Session(engine) as session:
         commits = session.exec(select(Commit)).all()
-    assert len(commits) == 2
-    assert {commit.primary_category for commit in commits} == {"Corrective", "Adaptive"}
+    assert len(commits) == 1
+    assert commits[0].primary_category == "Corrective"
+    assert commits[0].heuristic_labeled is True
+
+
+def test_process_repository_falls_back_to_llm_for_ambiguous_commit(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    create_two_commit_repo(repo)
+    engine = make_test_engine(tmp_path, monkeypatch)
+    monkeypatch.setattr(main_module.settings, "COMMIT_LIMIT", 2)
+
+    calls = {"count": 0}
+
+    class FakeLLM:
+        def predict(self, prompt):
+            calls["count"] += 1
+            return "Primary: Adaptive\nSecondary: None"
+
+    monkeypatch.setattr(main_module.LLMService, "get_instance", lambda: FakeLLM())
+
+    main_module.process_repository("https://github.com/test/repo.git", str(repo))
+
+    with Session(engine) as session:
+        commits = session.exec(select(Commit)).all()
+
+    assert calls["count"] == 1
+    ambiguous = next(commit for commit in commits if commit.message == "add app skeleton")
+    corrective = next(commit for commit in commits if commit.message == "fix crash on startup")
+    assert ambiguous.primary_category == "Adaptive"
+    assert ambiguous.heuristic_labeled is False
+    assert corrective.primary_category == "Corrective"
+    assert corrective.heuristic_labeled is True
 
 
 def test_process_repository_creates_repository_job_and_links_commits(tmp_path, monkeypatch):
@@ -58,6 +89,7 @@ def test_process_repository_creates_repository_job_and_links_commits(tmp_path, m
     create_two_commit_repo(repo)
     engine = make_test_engine(tmp_path, monkeypatch)
 
+    monkeypatch.setattr(main_module.settings, "COMMIT_LIMIT", 1)
     main_module.process_repository("https://github.com/test/repo.git", str(repo))
 
     with Session(engine) as session:
@@ -79,6 +111,12 @@ def test_reclassify_all_updates_existing_commits_without_duplicate_insert(tmp_pa
     repo = tmp_path / "repo"
     create_two_commit_repo(repo)
     engine = make_test_engine(tmp_path, monkeypatch)
+
+    class FakeLLM:
+        def predict(self, prompt):
+            return "Primary: Adaptive\nSecondary: None"
+
+    monkeypatch.setattr(main_module.LLMService, "get_instance", lambda: FakeLLM())
 
     main_module.process_repository("https://github.com/test/repo.git", str(repo))
 

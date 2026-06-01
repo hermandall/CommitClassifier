@@ -9,6 +9,8 @@ services:
       - MODEL_ID=Qwen/Qwen2.5-1.5B-Instruct
       - PRELOAD_MODEL=false
       - COMMIT_LIMIT=100
+      - USE_HEURISTICS=true
+      - HEURISTIC_CONFIDENCE_THRESHOLD=0.85
     restart: unless-stopped
     deploy:
       resources:

@@ -188,13 +188,25 @@ def process_repository(repo_url: str, local_path: str, repository_id: int | None
 
                 logger.info(f"[{i+1}/{len(commits_data)}] Processing commit {c_data['hash'][:8]}: {c_data['message'][:50]}...")
 
-                # Step 1: Heuristics
-                primary, secondary = ClassifierService.run_heuristics(
-                    c_data['message'], c_data['files']
-                )
+                # Step 1: Conservative heuristics. Only high-confidence primary
+                # classifications skip the model; ambiguous commits fall through.
+                primary = None
+                secondary = []
                 heuristic_labeled = False
+                if settings.USE_HEURISTICS:
+                    heuristic = ClassifierService.run_heuristics_with_confidence(
+                        c_data['message'], c_data['files']
+                    )
+                    secondary = heuristic.secondary_tags
+                    if heuristic.primary and heuristic.confidence >= settings.HEURISTIC_CONFIDENCE_THRESHOLD:
+                        primary = heuristic.primary
+                        heuristic_labeled = True
+                        logger.info(
+                            f"Heuristics successful for {c_data['hash'][:8]}: "
+                            f"{primary} ({heuristic.confidence:.2f}, {heuristic.reason})"
+                        )
 
-                if not primary:
+                if not heuristic_labeled:
                     logger.info(f"Heuristics uncertain for {c_data['hash'][:8]}. Invoking model...")
                     diff_sketch = git_svc.make_diff_sketch(c_data['files'], c_data['diffs'])
                     prompt = ClassifierService.generate_prompt(c_data, diff_sketch)
@@ -205,9 +217,6 @@ def process_repository(repo_url: str, local_path: str, repository_id: int | None
                     logger.info(f"Model raw output for {c_data['hash'][:8]}:\n{raw_out.strip()}")
 
                     primary, secondary = ClassifierService.parse_response(raw_out)
-                else:
-                    logger.info(f"Heuristics successful for {c_data['hash'][:8]}: {primary}")
-                    heuristic_labeled = True
 
                 # Step 3: Persistence
                 commit_record = existing or Commit(

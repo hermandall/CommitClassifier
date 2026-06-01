@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     BATCH_SIZE: int = 1
     COMMIT_LIMIT: int = 100
     USE_HEURISTICS: bool = True
+    HEURISTIC_CONFIDENCE_THRESHOLD: float = 0.85
     RECLASSIFY_ALL: bool = False
     
     # Storage

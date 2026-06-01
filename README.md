@@ -93,6 +93,8 @@ Common settings:
 | `MODEL_ID` | `Qwen/Qwen2.5-1.5B-Instruct` | Hugging Face model used for uncertain commits. |
 | `PRELOAD_MODEL` | `false` in Docker Compose | If `true`, loads the model at startup. If `false`, loads it only when needed. |
 | `COMMIT_LIMIT` | `100` | Maximum number of recent commits to analyze per repository run. |
+| `USE_HEURISTICS` | `true` | Enables the conservative heuristic fast path. If `false`, every commit goes to the model. |
+| `HEURISTIC_CONFIDENCE_THRESHOLD` | `0.85` | Minimum heuristic confidence required to skip model inference. |
 | `REPOS_PATH` | `/storage/repos` in Docker | Directory used for cloned repositories. |
 | `DATABASE_URL` | `sqlite:////storage/sql_app.db` in Docker | SQLModel/SQLAlchemy database URL. |
 | `HF_HOME` | `/storage/huggingface` in Docker | Hugging Face model cache directory. |
@@ -110,7 +112,22 @@ environment:
   - MODEL_ID=Qwen/Qwen2.5-1.5B-Instruct
   - PRELOAD_MODEL=false
   - COMMIT_LIMIT=100
+  - USE_HEURISTICS=true
+  - HEURISTIC_CONFIDENCE_THRESHOLD=0.85
 ```
+
+## Classification Pipeline
+
+CommitClassifier uses heuristics as a conservative fast path, not as a mandatory classifier for every commit.
+
+The pipeline is:
+
+1. Extract commit metadata, changed files, and a filtered diff sketch.
+2. If `USE_HEURISTICS=true`, run conservative heuristic checks.
+3. If a heuristic primary category reaches `HEURISTIC_CONFIDENCE_THRESHOLD`, persist it with `heuristic_labeled=true` and skip model inference.
+4. If the heuristic signal is ambiguous, invoke the local model and persist the model result with `heuristic_labeled=false`.
+
+Broad messages such as `add app skeleton` or `update code` are intentionally not treated as high-confidence heuristic classifications. Obvious messages such as `fix crash on startup`, test/CI changes, refactors, performance work, and security fixes may use the heuristic fast path.
 
 ## API Usage
 

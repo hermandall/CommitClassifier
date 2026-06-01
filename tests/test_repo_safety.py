@@ -87,7 +87,7 @@ def test_process_repository_clones_with_safe_options(tmp_path, monkeypatch):
         app_py = Path(destination) / "app.py"
         app_py.write_text("print('hello')\n")
         repo.index.add(["app.py"])
-        repo.index.commit("add app skeleton")
+        repo.index.commit("fix app skeleton")
 
     monkeypatch.setattr(main_module.Repo, "clone_from", fake_clone_from)
 

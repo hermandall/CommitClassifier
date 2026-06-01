@@ -13,3 +13,5 @@ def test_docker_compose_exposes_commit_limit_configuration():
     compose = Path("docker-compose.yml").read_text()
 
     assert "COMMIT_LIMIT=100" in compose
+    assert "USE_HEURISTICS=true" in compose
+    assert "HEURISTIC_CONFIDENCE_THRESHOLD=0.85" in compose

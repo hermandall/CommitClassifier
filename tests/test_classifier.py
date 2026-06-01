@@ -21,6 +21,27 @@ def test_test_file_changes_are_preventive_even_when_message_says_add():
     assert secondary == ["Test"]
 
 
+def test_vague_add_commit_is_not_high_confidence_heuristic():
+    primary, secondary = ClassifierService.run_heuristics(
+        "add app skeleton",
+        ["app.py"],
+    )
+
+    assert primary is None
+    assert secondary == []
+
+
+def test_heuristic_result_exposes_confidence_for_auditing():
+    result = ClassifierService.run_heuristics_with_confidence(
+        "fix crash on startup",
+        ["app.py"],
+    )
+
+    assert result.primary == "Corrective"
+    assert result.confidence >= 0.9
+    assert result.secondary_tags == []
+
+
 def test_ci_matches_as_word_not_inside_unrelated_words():
     primary, secondary = ClassifierService.run_heuristics(
         "update dependencies",

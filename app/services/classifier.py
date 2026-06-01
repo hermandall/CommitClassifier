@@ -1,9 +1,16 @@
-import os
 import re
-from pathlib import PurePath
+from dataclasses import dataclass
 from typing import List, Tuple, Optional
 
 from app.services.git_service import GitService
+
+
+@dataclass(frozen=True)
+class HeuristicResult:
+    primary: Optional[str]
+    secondary_tags: List[str]
+    confidence: float
+    reason: str = ""
 
 
 class ClassifierService:
@@ -11,19 +18,20 @@ class ClassifierService:
     SECONDARY_TAGS = ["Refactor", "Performance", "Security", "Test", "Documentation", "Build/CI", "Config", "Dependency", "Release", "Revert", "Style"]
 
     @staticmethod
-    def _contains_any_word(text: str, words: List[str]) -> bool:
-        return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
-
-    @staticmethod
     def _message_matches(text: str, patterns: List[str]) -> bool:
         return any(re.search(pattern, text) for pattern in patterns)
 
     @classmethod
-    def run_heuristics(cls, message: str, files: List[str], diff_text: str = "") -> Tuple[Optional[str], List[str]]:
-        """Classify obvious commits using word-boundary message rules and file roles."""
+    def run_heuristics_with_confidence(cls, message: str, files: List[str], diff_text: str = "") -> HeuristicResult:
+        """Classify only obvious commits and expose confidence for pipeline gating.
+
+        The heuristic layer is intentionally conservative. It may attach secondary
+        tags from file roles, but it only emits a primary category when the signal
+        is strong enough to skip model inference safely.
+        """
         msg = message.lower()
         roles = {GitService.get_file_role(path) for path in files}
-        sec = []
+        secondary = []
 
         role_tags = [
             ("TEST", "Test"),
@@ -34,19 +42,39 @@ class ClassifierService:
         ]
         for role, tag in role_tags:
             if role in roles:
-                sec.append(tag)
+                secondary.append(tag)
 
-        primary = None
-        if cls._message_matches(msg, [r"\b(test|tests|testing|lint|pipeline)\b", r"\bci\b"]) or roles & {"TEST", "CI"}:
-            primary = "Preventive"
-        elif cls._message_matches(msg, [r"\b(fix|fixes|fixed|bug|crash|hotfix|patch|repair)\b"]):
-            primary = "Corrective"
-        elif cls._message_matches(msg, [r"\b(refactor|cleanup|clean\s*up|perf|performance|optimize|optimise|optimization|optimisation)\b"]):
-            primary = "Perfective"
-        elif cls._message_matches(msg, [r"\b(feat|feature|add|adds|added|implement|implements|implemented|migrate|migration)\b"]):
-            primary = "Adaptive"
+        if roles & {"TEST", "CI"} or cls._message_matches(
+            msg, [r"\b(test|tests|testing|lint|pipeline)\b", r"\bci\b"]
+        ):
+            return HeuristicResult("Preventive", secondary, 0.95, "test_or_ci_signal")
 
-        return primary, sec
+        if cls._message_matches(
+            msg, [r"\b(fix|fixes|fixed|bug|crash|hotfix|repair|regression|broken)\b"]
+        ):
+            return HeuristicResult("Corrective", secondary, 0.95, "corrective_keyword")
+
+        if cls._message_matches(
+            msg, [r"\b(refactor|cleanup|clean\s*up)\b"]
+        ):
+            return HeuristicResult("Preventive", secondary + ["Refactor"] if "Refactor" not in secondary else secondary, 0.90, "refactor_keyword")
+
+        if cls._message_matches(
+            msg, [r"\b(perf|performance|optimize|optimise|optimization|optimisation)\b"]
+        ):
+            return HeuristicResult("Perfective", secondary + ["Performance"] if "Performance" not in secondary else secondary, 0.90, "performance_keyword")
+
+        if cls._message_matches(msg, [r"\b(security|cve|vulnerability|xss|csrf)\b"]):
+            return HeuristicResult("Preventive", secondary + ["Security"] if "Security" not in secondary else secondary, 0.90, "security_keyword")
+
+        # Broad verbs such as "add" or "update" are deliberately not primary
+        # classifications. They are common, vague, and better handled by the LLM.
+        return HeuristicResult(None, secondary, 0.0, "no_high_confidence_primary")
+
+    @classmethod
+    def run_heuristics(cls, message: str, files: List[str], diff_text: str = "") -> Tuple[Optional[str], List[str]]:
+        result = cls.run_heuristics_with_confidence(message, files, diff_text)
+        return result.primary, result.secondary_tags
 
     @classmethod
     def generate_prompt(cls, commit_data: dict, diff_sketch: str) -> str:
