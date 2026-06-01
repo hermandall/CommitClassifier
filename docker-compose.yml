@@ -7,7 +7,8 @@ services:
       - storage_data:/storage
     environment:
       - MODEL_ID=Qwen/Qwen2.5-1.5B-Instruct
-      - PRELOAD_MODEL=true
+      - PRELOAD_MODEL=false
+      - COMMIT_LIMIT=100
     restart: unless-stopped
     deploy:
       resources:

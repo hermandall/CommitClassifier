@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     
     # Defaults
     BATCH_SIZE: int = 1
+    COMMIT_LIMIT: int = 100
     USE_HEURISTICS: bool = True
     RECLASSIFY_ALL: bool = False
     

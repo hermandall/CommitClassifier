@@ -1,5 +1,5 @@
 import os, re
-from git import Repo
+from git import Repo, NULL_TREE
 from typing import List, Dict, Tuple
 from app.models.commit import Commit
 from app.core.config import settings
@@ -15,7 +15,10 @@ class GitService:
         commits = list(self.repo.iter_commits('HEAD', max_count=limit))
         
         for commit in commits:
-            diffs = commit.diff(commit.parents[0] if commit.parents else None, create_patch=True)
+            if commit.parents:
+                diffs = commit.parents[0].diff(commit, create_patch=True)
+            else:
+                diffs = commit.diff(NULL_TREE, create_patch=True)
             files_diffs = {}
             for d in diffs:
                 try:
@@ -46,8 +49,8 @@ class GitService:
         p = path.lower()
         if any(x in p for x in ['test', 'spec', '__tests__']): return "TEST"
         if any(x in p for x in ['.github', 'gitlab-ci', 'jenkins']): return "CI"
+        if any(x in p for x in ['requirements.txt', 'package.json', 'package-lock.json', 'poetry.lock', 'go.sum', 'go.mod']): return "DEPS"
         if p.endswith(('.md', '.rst', '.txt')): return "DOC"
-        if any(x in p for x in ['requirements.txt', 'package.json', 'go.sum']): return "DEPS"
         if p.endswith(('.yml', '.yaml', '.toml', '.ini', '.cfg')): return "CONFIG"
         return "CODE"
 

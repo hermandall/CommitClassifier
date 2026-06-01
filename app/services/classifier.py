@@ -1,28 +1,52 @@
+import os
 import re
+from pathlib import PurePath
 from typing import List, Tuple, Optional
-from app.core.config import settings
+
+from app.services.git_service import GitService
+
 
 class ClassifierService:
     PRIMARY_TYPES = ["Corrective", "Adaptive", "Perfective", "Preventive"]
     SECONDARY_TAGS = ["Refactor", "Performance", "Security", "Test", "Documentation", "Build/CI", "Config", "Dependency", "Release", "Revert", "Style"]
 
+    @staticmethod
+    def _contains_any_word(text: str, words: List[str]) -> bool:
+        return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
+
+    @staticmethod
+    def _message_matches(text: str, patterns: List[str]) -> bool:
+        return any(re.search(pattern, text) for pattern in patterns)
+
     @classmethod
     def run_heuristics(cls, message: str, files: List[str], diff_text: str = "") -> Tuple[Optional[str], List[str]]:
-        """Keyword and file extension based classification."""
+        """Classify obvious commits using word-boundary message rules and file roles."""
         msg = message.lower()
-        sec = set()
-        
-        if any(x in files for x in ['package.json', 'requirements.txt']): sec.add("Dependency")
-        if any('.test.' in f or 'tests/' in f for f in files): sec.add("Test")
-        if any(f.endswith(('.md', '.txt')) for f in files): sec.add("Documentation")
-        
+        roles = {GitService.get_file_role(path) for path in files}
+        sec = []
+
+        role_tags = [
+            ("TEST", "Test"),
+            ("CI", "Build/CI"),
+            ("DOC", "Documentation"),
+            ("DEPS", "Dependency"),
+            ("CONFIG", "Config"),
+        ]
+        for role, tag in role_tags:
+            if role in roles:
+                sec.append(tag)
+
         primary = None
-        if any(k in msg for k in ["fix", "bug", "crash", "hotfix"]): primary = "Corrective"
-        elif any(k in msg for k in ["feat", "add", "implement", "migrate"]): primary = "Adaptive"
-        elif any(k in msg for k in ["refactor", "cleanup", "perf", "optimi"]): primary = "Perfective"
-        elif any(k in msg for k in ["test", "ci", "pipeline", "lint"]): primary = "Preventive"
-        
-        return primary, list(sec)
+        if cls._message_matches(msg, [r"\b(test|tests|testing|lint|pipeline)\b", r"\bci\b"]) or roles & {"TEST", "CI"}:
+            primary = "Preventive"
+        elif cls._message_matches(msg, [r"\b(fix|fixes|fixed|bug|crash|hotfix|patch|repair)\b"]):
+            primary = "Corrective"
+        elif cls._message_matches(msg, [r"\b(refactor|cleanup|clean\s*up|perf|performance|optimize|optimise|optimization|optimisation)\b"]):
+            primary = "Perfective"
+        elif cls._message_matches(msg, [r"\b(feat|feature|add|adds|added|implement|implements|implemented|migrate|migration)\b"]):
+            primary = "Adaptive"
+
+        return primary, sec
 
     @classmethod
     def generate_prompt(cls, commit_data: dict, diff_sketch: str) -> str:
